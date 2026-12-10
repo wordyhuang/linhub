@@ -178,6 +178,8 @@ final class MigrationRunner
                 continue; // 无 down 脚本则跳过
             }
             $this->executeScript($package, $short, $scr, 'down');
+            // down 落地成功后同步清除 up 版本记录，保证"回滚后重装可重新建表"（幂等判定的事实源一致性）
+            $this->table->forget($package, $fromVersion, $scr['name']);
             $executed[] = $fromVersion . '/' . $scr['name'];
         }
         return $executed;

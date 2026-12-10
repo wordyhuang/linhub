@@ -17,7 +17,7 @@
 - **中后台管理**：功能包管理、用户与权限、日志审计、归档备份、界面替换、Schema 差异、服务治理等页面开箱可用。
 - **前后端不分离**：服务端渲染 + JSON 接口，前端以 UMD 直引方式挂载 workdesktop-ai 组件。
 
-**平台公共服务（17 个）**：`logging`、`config`、`cache`、`id`、`filestore`、`scheduler`、`messaging`、`attachment`、`dictionary`、`loginstate`、`inbox`、`llmgateway`、`package`、`auth`、`translation`、`recyclebin`、`approval`。
+**平台公共服务（18 个）**：`logging`、`config`、`cache`、`id`、`filestore`、`scheduler`、`messaging`、`attachment`、`dictionary`、`loginstate`、`inbox`、`llmgateway`、`package`、`auth`、`translation`、`recyclebin`、`approval`、`shortlink`。
 
 ## 技术栈
 
@@ -137,10 +137,11 @@ lin-trade/
 
 ***
 
-**文档信息**：版本 V2.1 · 最后修改 2026-10-28 · 适用对象：产品、架构、后端、前端、测试、运维与智能体
+**文档信息**：版本 V2.2 · 最后修改 2026-11-16 · 适用对象：产品、架构、后端、前端、测试、运维与智能体
 
 **版本变化**
 
+- **V2.2（2026-11-16）**：平台公共服务清单 17 → 18（新增 shortlink 短链服务）。
 - **V2.1（2026-10-28）**：明确 AI 开发路径——只需先阅读 `coding-guide/` 下的约定；目录结构同步为仓库实际内容。
 - **V2.0（2026-10-28）**：重新整理为 GitHub 展示口径。移除内部验证流水账、临时脚本与本机绝对路径；目录结构只保留仓库实际内容；平台公共服务清单按服务注册表更新为 17 项（新增 approval）；补充克隆后的依赖与静态资源准备步骤。
 - **V1.9（2026-10-27）**：补齐平台公共服务清单，新增回收站托管服务。

@@ -45,6 +45,8 @@ return [
     ['code' => 'host:translation:manage', 'title' => '管理翻译词条',   'description' => '允许跨功能包命名空间检索、新增、修改、删除多语言翻译词条，并查看缺失对照（修改记录 owner_pkg=host）。', 'group' => 'platform', 'roles' => []],
     ['code' => 'host:recyclebin:view',    'title' => '查看回收站',     'description' => '允许浏览全部功能包与宿主命名空间的回收站托管条目（含孤儿态）与用量统计。', 'group' => 'platform', 'roles' => []],
     ['code' => 'host:recyclebin:manage',  'title' => '管理回收站',     'description' => '允许跨功能包命名空间查看条目载荷、延长保留期、彻底删除（单条/批量）并手动触发到期清理。', 'group' => 'platform', 'roles' => []],
+    ['code' => 'host:link:view',          'title' => '查看短链',       'description' => '允许浏览平台短链清单、命中统计与外部域名白名单设置（只读）。', 'group' => 'platform', 'roles' => []],
+    ['code' => 'host:link:manage',        'title' => '管理短链',       'description' => '允许创建、编辑、启停、软删除短链，并维护外部跳转域名白名单。', 'group' => 'platform', 'roles' => []],
     ['code' => 'host:printtpl:view',      'title' => '查看打印模板',   'description' => '允许浏览平台公共与包级私有单据打印模板清单、版本快照与试打记录。', 'group' => 'platform', 'roles' => []],
     ['code' => 'host:printtpl:manage',    'title' => '管理打印模板',   'description' => '允许新增/编辑/复制/启停/删除打印模板、编辑正文与纸张、回滚版本快照并执行试打。', 'group' => 'platform', 'roles' => []],
     ['code' => 'host:scheduler:manage',   'title' => '管理任务调度',   'description' => '允许查看异步任务托管总览、周期定义与执行实例，暂停/恢复/删除定义、立即触发、取消实例并调整 42 项调度配置。', 'group' => 'platform', 'roles' => []],

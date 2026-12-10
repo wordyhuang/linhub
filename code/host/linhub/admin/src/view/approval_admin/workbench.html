@@ -15,7 +15,6 @@
     .ap-page { height: 100%; padding: 16px 20px 24px; box-sizing: border-box; }
     .ap-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
     .ap-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
-    .ap-pager { display: flex; justify-content: flex-end; margin-top: 12px; }
     .ap-tab-label { display: inline-flex; align-items: center; }
   </style>
 </head>
@@ -39,17 +38,18 @@
                 <el-badge :value="counts.todo" :max="99" :offset="[4, 0]" type="warning" />
               </span>
             </template>
-            <wd-data-grid :data-source="todoRows" border stripe :with-index="false" :with-pager="false" v-loading="todoLoading">
+            <wd-data-grid ref="gridTodo" filter="approval-workbench" api="/admin/approval_admin/pendingRows" api-method="get" :active="true"
+              border stripe :with-index="false" @loaded="loadCounts">
               <template #toolbar>
                 <form class="ap-filter" style="margin-bottom:0" @submit.prevent="searchTodo">
                   <el-input v-model="todoKeyword" placeholder="按标题 / 单据编号过滤" style="width:240px" clearable @keyup.enter="searchTodo" />
-                  <el-button native-type="submit" type="primary" :icon="Search" :loading="todoLoading">检索</el-button>
+                  <el-button native-type="submit" type="primary" :icon="Search">检索</el-button>
                   <el-button :icon="RefreshLeft" @click="reloadTodo">刷新</el-button>
                 </form>
               </template>
               <el-table-column prop="approval_no" label="单据编号" min-width="200">
                 <template #default="{ row }">
-                  <a class="ap-mono" :href="'/admin/ApprovalAdmin/detail?no=' + row.approval_no">{{ row.approval_no }}</a>
+                  {{ row.approval_no }}
                 </template>
               </el-table-column>
               <el-table-column prop="package" label="功能包" min-width="120">
@@ -77,7 +77,7 @@
                   <el-button-group>
                     <el-button size="small" type="success" @click="openAct(row, 'approve')">同意</el-button>
                     <el-button size="small" type="danger" @click="openAct(row, 'reject')">驳回</el-button>
-                    <wd-dialog-button label="详情" button-size="small" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                    <wd-drawer-button label="详情" size="small" title="审批单详情" drawer-size="55%" head-refresh-datagrid="approval-workbench" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                   </el-button-group>
                 </template>
               </el-table-column>
@@ -120,19 +120,11 @@
                   <div class="lh-card__ops">
                     <el-button size="small" type="success" plain @click="openAct(row, 'approve')">同意</el-button>
                     <el-button size="small" type="danger" plain @click="openAct(row, 'reject')">驳回</el-button>
-                    <wd-dialog-button label="详情" button-size="small" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                    <wd-drawer-button label="详情" size="small" title="审批单详情" drawer-size="55%" head-refresh-datagrid="approval-workbench" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                   </div>
                 </div>
               </template>
             </wd-data-grid>
-
-            <div class="ap-pager">
-              <el-pagination
-                v-model:current-page="todoPage" v-model:page-size="todoSize"
-                :total="todoTotal" :page-sizes="[20, 50, 100]"
-                layout="total, sizes, prev, pager, next, jumper"
-                @current-change="loadTodo" @size-change="onTodoSizeChange" />
-            </div>
           </el-tab-pane>
 
           <!-- 我的已办 -->
@@ -143,10 +135,11 @@
                 <el-badge :value="counts.handled" :max="99" :offset="[4, 0]" type="info" />
               </span>
             </template>
-            <wd-data-grid :data-source="doneRows" border stripe :with-index="false" :with-pager="false" v-loading="doneLoading">
+            <wd-data-grid ref="gridDone" filter="approval-workbench" api="/admin/approval_admin/handledRows" api-method="get" :active="true"
+              border stripe :with-index="false" @loaded="loadCounts">
               <el-table-column prop="approval_no" label="单据编号" min-width="200">
                 <template #default="{ row }">
-                  <a class="ap-mono" :href="'/admin/ApprovalAdmin/detail?no=' + row.approval_no">{{ row.approval_no }}</a>
+                  {{ row.approval_no }}
                 </template>
               </el-table-column>
               <el-table-column prop="package" label="功能包" min-width="120">
@@ -171,7 +164,7 @@
               <el-table-column prop="my_acted_at" label="操作时间" width="180" />
               <el-table-column label="操作" width="90" fixed="right">
                 <template #default="{ row }">
-                  <wd-dialog-button label="详情" button-size="small" text type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                  <wd-drawer-button label="详情" size="small" text type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                 </template>
               </el-table-column>
               <template #empty><el-empty description="暂无已办记录" :image-size="80" /></template>
@@ -203,22 +196,12 @@
                     </div>
                   </div>
                   <div class="lh-card__ops">
-                    <wd-dialog-button label="详情" button-size="small" plain type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                    <wd-drawer-button label="详情" size="small" type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                   </div>
                 </div>
               </template>
             </wd-data-grid>
-
-            <div class="ap-pager">
-              <el-pagination
-                v-model:current-page="donePage" v-model:page-size="doneSize"
-                :total="doneTotal" :page-sizes="[20, 50, 100]"
-                layout="total, sizes, prev, pager, next, jumper"
-                @current-change="loadDone" @size-change="onDoneSizeChange" />
-            </div>
           </el-tab-pane>
-
-          <!-- 已同意（我 approve 过的） -->
           <el-tab-pane name="approved">
             <template #label>
               <span class="ap-tab-label">
@@ -226,10 +209,11 @@
                 <el-badge :value="counts.approved" :max="99" :offset="[4, 0]" type="success" />
               </span>
             </template>
-            <wd-data-grid :data-source="approvedRows" border stripe :with-index="false" :with-pager="false" v-loading="approvedLoading">
+            <wd-data-grid ref="gridApproved" filter="approval-workbench" api="/admin/approval_admin/handledRows" api-method="get" :active="true"
+              :api-param="{ action: 'approve' }" border stripe :with-index="false" @loaded="loadCounts">
               <el-table-column prop="approval_no" label="单据编号" min-width="200">
                 <template #default="{ row }">
-                  <a class="ap-mono" :href="'/admin/ApprovalAdmin/detail?no=' + row.approval_no">{{ row.approval_no }}</a>
+                  {{ row.approval_no }}
                 </template>
               </el-table-column>
               <el-table-column prop="package" label="功能包" min-width="120">
@@ -247,7 +231,7 @@
               <el-table-column prop="my_acted_at" label="操作时间" width="180" />
               <el-table-column label="操作" width="90" fixed="right">
                 <template #default="{ row }">
-                  <wd-dialog-button label="详情" button-size="small" text type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                  <wd-drawer-button label="详情" size="small" text type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                 </template>
               </el-table-column>
               <template #empty><el-empty description="暂无已同意记录" :image-size="80" /></template>
@@ -278,22 +262,12 @@
                     </div>
                   </div>
                   <div class="lh-card__ops">
-                    <wd-dialog-button label="详情" button-size="small" plain type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                    <wd-drawer-button label="详情" size="small" plain type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                   </div>
                 </div>
               </template>
             </wd-data-grid>
-
-            <div class="ap-pager">
-              <el-pagination
-                v-model:current-page="approvedPage" v-model:page-size="approvedSize"
-                :total="approvedTotal" :page-sizes="[20, 50, 100]"
-                layout="total, sizes, prev, pager, next, jumper"
-                @current-change="loadApproved" @size-change="onApprovedSizeChange" />
-            </div>
           </el-tab-pane>
-
-          <!-- 已驳回（我 reject 过的） -->
           <el-tab-pane name="rejected">
             <template #label>
               <span class="ap-tab-label">
@@ -301,10 +275,11 @@
                 <el-badge :value="counts.rejected" :max="99" :offset="[4, 0]" type="danger" />
               </span>
             </template>
-            <wd-data-grid :data-source="rejectedRows" border stripe :with-index="false" :with-pager="false" v-loading="rejectedLoading">
+            <wd-data-grid ref="gridRejected" filter="approval-workbench" api="/admin/approval_admin/handledRows" api-method="get" :active="true"
+              :api-param="{ action: 'reject' }" border stripe :with-index="false" @loaded="loadCounts">
               <el-table-column prop="approval_no" label="单据编号" min-width="200">
                 <template #default="{ row }">
-                  <a class="ap-mono" :href="'/admin/ApprovalAdmin/detail?no=' + row.approval_no">{{ row.approval_no }}</a>
+                  {{ row.approval_no }}
                 </template>
               </el-table-column>
               <el-table-column prop="package" label="功能包" min-width="120">
@@ -322,7 +297,7 @@
               <el-table-column prop="my_acted_at" label="操作时间" width="180" />
               <el-table-column label="操作" width="90" fixed="right">
                 <template #default="{ row }">
-                  <wd-dialog-button label="详情" button-size="small" text type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                  <wd-drawer-button label="详情" size="small" text type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                 </template>
               </el-table-column>
               <template #empty><el-empty description="暂无已驳回记录" :image-size="80" /></template>
@@ -353,19 +328,11 @@
                     </div>
                   </div>
                   <div class="lh-card__ops">
-                    <wd-dialog-button label="详情" button-size="small" plain type="primary" title="审批单详情" size="60%" :url="'/admin/ApprovalAdmin/detail?no=' + row.approval_no" />
+                    <wd-drawer-button label="详情" size="small" plain type="primary" title="审批单详情" drawer-size="55%" :url="'/admin/ApprovalAdmin/workbenchDetail?id=' + row.id" />
                   </div>
                 </div>
               </template>
             </wd-data-grid>
-
-            <div class="ap-pager">
-              <el-pagination
-                v-model:current-page="rejectedPage" v-model:page-size="rejectedSize"
-                :total="rejectedTotal" :page-sizes="[20, 50, 100]"
-                layout="total, sizes, prev, pager, next, jumper"
-                @current-change="loadRejected" @size-change="onRejectedSizeChange" />
-            </div>
           </el-tab-pane>
         </el-tabs>
       </wd-panel>
@@ -433,36 +400,25 @@
         // —— 页签徽标计数（myCounts 端点；列表加载后同步对应项） ——
         const counts = ref({ todo: 0, handled: 0, approved: 0, rejected: 0 });
 
-        // —— 我的待办 ——
-        const todoLoading = ref(false);
-        const todoRows = ref([]);
-        const todoTotal = ref(0);
-        const todoPage = ref(1);
-        const todoSize = ref(20);
+        // —— DataGrid api 模式：内建分页（currentPage/pageSize + param 嵌套搜索），分页器由组件自带 ——
+        const gridTodo = ref(null);
+        const gridDone = ref(null);
+        const gridApproved = ref(null);
+        const gridRejected = ref(null);
         const todoKeyword = ref('');
 
-        // —— 我的已办 / 已同意 / 已驳回（同一接口按最近动作过滤，各自独立分页与懒加载） ——
-        const doneLoading = ref(false);
-        const doneRows = ref([]);
-        const doneTotal = ref(0);
-        const donePage = ref(1);
-        const doneSize = ref(20);
-        const approvedLoading = ref(false);
-        const approvedRows = ref([]);
-        const approvedTotal = ref(0);
-        const approvedPage = ref(1);
-        const approvedSize = ref(20);
-        const rejectedLoading = ref(false);
-        const rejectedRows = ref([]);
-        const rejectedTotal = ref(0);
-        const rejectedPage = ref(1);
-        const rejectedSize = ref(20);
-
-        const handledMap = {
-          done:     { action: '',        countKey: 'handled',  loaded: false },
-          approved: { action: 'approve', countKey: 'approved', loaded: false },
-          rejected: { action: 'reject',  countKey: 'rejected', loaded: false },
-        };
+        function gridOf(tab) {
+          return { todo: gridTodo, done: gridDone, approved: gridApproved, rejected: gridRejected }[tab] || null;
+        }
+        function refreshTab(tab) {
+          const g = gridOf(tab);
+          if (g && g.value && g.value.refresh) g.value.refresh();
+        }
+        // 动作完成 / 待办抽屉关闭后：刷新计数与全部页签数据，保证各页签一致
+        function refreshGrids() {
+          loadCounts();
+          ['todo', 'done', 'approved', 'rejected'].forEach(refreshTab);
+        }
 
         // —— 审批动作弹窗 ——
         const acting = ref(false);
@@ -495,68 +451,15 @@
           } catch (e) { /* 徽标计数失败不打断页面 */ }
         }
 
-        async function loadTodo() {
-          todoLoading.value = true;
-          try {
-            const res = await WD.request.get('/admin/approval_admin/pendingRows?page=' + todoPage.value + '&size=' + todoSize.value);
-            if (!res.success) {
-              ElementPlus.ElMessage.error(res.message || '加载失败');
-              return;
-            }
-            const list = res.data.list || [];
-            todoRows.value = todoKeyword.value
-              ? list.filter(r => (r.title || '').includes(todoKeyword.value) || (r.approval_no || '').includes(todoKeyword.value))
-              : list;
-            todoTotal.value = res.data.total || 0;
-            counts.value.todo = todoTotal.value;
-          } finally {
-            todoLoading.value = false;
-          }
-        }
+        function searchTodo() { gridTodo.value && gridTodo.value.search({ keyword: todoKeyword.value }); }
+        function reloadTodo() { todoKeyword.value = ''; gridTodo.value && gridTodo.value.search({ keyword: '' }); }
 
-        async function loadDone() { await loadHandled('done'); }
-        async function loadApproved() { await loadHandled('approved'); }
-        async function loadRejected() { await loadHandled('rejected'); }
+        // 页签切换即刷新该页签（api 模式挂载时已按 active 自动首载，此处保证最新）
+        function onTabChange(tab) { refreshTab(tab); }
 
-        async function loadHandled(tab) {
-          const s = handledMap[tab];
-          if (!s) return;
-          const loading = tab === 'done' ? doneLoading : tab === 'approved' ? approvedLoading : rejectedLoading;
-          loading.value = true;
-          try {
-            const act = s.action ? '&action=' + s.action : '';
-            const res = await WD.request.get('/admin/approval_admin/handledRows?page=' + (tab === 'done' ? donePage : tab === 'approved' ? approvedPage : rejectedPage).value + '&size=' + (tab === 'done' ? doneSize : tab === 'approved' ? approvedSize : rejectedSize).value + act);
-            if (!res.success) {
-              ElementPlus.ElMessage.error(res.message || '加载失败');
-              return;
-            }
-            const rows = tab === 'done' ? doneRows : tab === 'approved' ? approvedRows : rejectedRows;
-            const total = tab === 'done' ? doneTotal : tab === 'approved' ? approvedTotal : rejectedTotal;
-            rows.value = res.data.list || [];
-            total.value = res.data.total || 0;
-            counts.value[s.countKey] = total.value;
-          } finally {
-            loading.value = false;
-          }
-        }
-
-        function searchTodo() { todoPage.value = 1; loadTodo(); }
-        function reloadTodo() { todoKeyword.value = ''; todoPage.value = 1; loadTodo(); }
-        function onTodoSizeChange() { todoPage.value = 1; loadTodo(); }
-        function onDoneSizeChange() { donePage.value = 1; loadDone(); }
-        function onApprovedSizeChange() { approvedPage.value = 1; loadApproved(); }
-        function onRejectedSizeChange() { rejectedPage.value = 1; loadRejected(); }
-
-        // 首次切到已办类页签时懒加载，避免进入页面多打接口
-        function onTabChange(tab) {
-          const s = handledMap[tab];
-          if (s && !s.loaded) {
-            s.loaded = true;
-            loadHandled(tab);
-          }
-        }
-
-        // 外层工作台通过 postMessage 联动切换页签（首页统计卡点击）
+        // 外层工作台通过 postMessage 联动切换页签（首页统计卡点击）。
+        // 详情抽屉的「审批完成 → 自动关闭抽屉并刷新列表」由 wd 组件协议完成：
+        // iframe 内发 wd-container:submit-success → 容器关闭并按 head-refresh-datagrid 刷新同 filter 的 DataGrid。
         window.addEventListener('message', (ev) => {
           const d = ev.data || {};
           if (d.type === 'approval:tab' && (['todo'].concat(HANDLED_TABS)).indexOf(d.tab) >= 0) {
@@ -583,14 +486,7 @@
             ElementPlus.ElMessage[res.success ? 'success' : 'error'](res.message || (res.success ? '已提交' : '提交失败'));
             if (res.success) {
               actVisible.value = false;
-              loadCounts();
-              loadTodo();
-              const cur = activeTab.value;
-              if (HANDLED_TABS.indexOf(cur) >= 0) {
-                loadHandled(cur); // 当前停留在已办类页签：直接刷新其数据
-              } else {
-                handledMap.done.loaded = false; // 否则已办缓存失效，下次切换重取
-              }
+              refreshGrids();
             }
           } finally {
             acting.value = false;
@@ -598,22 +494,13 @@
         }
 
         loadCounts();
-        loadTodo();
-        // 初始页签若为已办类，立即加载该页签
-        if (HANDLED_TABS.indexOf(activeTab.value) >= 0) {
-          handledMap[activeTab.value].loaded = true;
-          loadHandled(activeTab.value);
-        }
+        // 四个页签 DataGrid 均以 active=true 挂载，组件内建分页自动首载，无需手工取数
 
         return {
           activeTab, counts,
-          todoLoading, todoRows, todoTotal, todoPage, todoSize, todoKeyword,
-          doneLoading, doneRows, doneTotal, donePage, doneSize,
-          approvedLoading, approvedRows, approvedTotal, approvedPage, approvedSize,
-          rejectedLoading, rejectedRows, rejectedTotal, rejectedPage, rejectedSize,
+          gridTodo, gridDone, gridApproved, gridRejected, todoKeyword,
           actVisible, actMode, actRow, actComment, acting,
-          loadTodo, loadDone, loadApproved, loadRejected, loadCounts,
-          searchTodo, reloadTodo, onTodoSizeChange, onDoneSizeChange, onApprovedSizeChange, onRejectedSizeChange, onTabChange,
+          loadCounts, searchTodo, reloadTodo, onTabChange,
           openAct, submitAct, formatWait, statusText, statusType,
           Search, RefreshLeft
         };

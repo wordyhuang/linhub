@@ -181,7 +181,9 @@ class Package extends AdminController
         return $prefix . implode('/', $stack);
     }
 
-    /** 组装启用/禁用管理器：禁用移源码入隔离区并注销接入点，启用移回并重注册。 */
+    /** 组装启用/禁用管理器：禁用移源码入隔离区并注销接入点，启用移回并重注册。
+     *  静态资源同语义回收：禁用经 removeHandler → unpublishAssets 清 Web 根 lgg/<short>/，
+     *  启用经 installHandler → publishAssets 重新发布（静态资源必须经 manifest 主文件声明）。 */
     private function toggleManager(): ToggleManager
     {
         return new ToggleManager(

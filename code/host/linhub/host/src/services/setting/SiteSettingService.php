@@ -11,7 +11,7 @@ use linhub\host\support\HostBootstrap;
  * 全局设置服务（平台站点配置：站点名称 / 网络备案号 / logo）
  *
  *  - 存储：data/platform/setting.json（组合 JsonFileStore 原子写，零迁移）；
- *  - 字段白名单：site_name / icp / logo_token / allow_skin / default_skin / guide_enabled，
+ *  - 字段白名单：site_name / icp / logo_token / allow_skin / default_skin / guide_enabled / login_text，
  *    save() 时 trim 清洗、未知键丢弃、站点名非空校验；
  *  - 游客安全出口 publicProfile()：仅暴露 name/icp/logoUrl，绝不外泄内部配置；
  *  - logo 走公开附件链路（token 经 /attachment/download 展示），登录页等未登录入口可直接预览；
@@ -27,6 +27,9 @@ final class SiteSettingService
 
     /** 工作台默认皮肤 key（workdesktop-ai 预设，未配置时）。 */
     public const DEFAULT_SKIN = 'default';
+
+    /** 登录页宣传语默认文案（登录页文字未配置/留空时回退）。 */
+    public const DEFAULT_LOGIN_TEXT = '安全可靠的企业级应用与协同平台';
 
     /**
      * 平台对外提供的皮肤 key 白名单（workdesktop-ai 内置预设的收窄子集）。
@@ -50,7 +53,7 @@ final class SiteSettingService
     /**
      * 全部设置（未配置字段取默认值，值一律 trim）。
      *
-     * @return array{site_name:string, icp:string, logo_token:string, allow_skin:string, default_skin:string, guide_enabled:string}
+     * @return array{site_name:string, icp:string, logo_token:string, allow_skin:string, default_skin:string, guide_enabled:string, login_text:string}
      */
     public function all(): array
     {
@@ -62,6 +65,7 @@ final class SiteSettingService
             'allow_skin'    => trim((string) ($data['allow_skin'] ?? '1')),
             'default_skin'  => trim((string) ($data['default_skin'] ?? self::DEFAULT_SKIN)) ?: self::DEFAULT_SKIN,
             'guide_enabled' => trim((string) ($data['guide_enabled'] ?? '1')),
+            'login_text'    => trim((string) ($data['login_text'] ?? '')),
         ];
     }
 
@@ -80,7 +84,7 @@ final class SiteSettingService
     public function save(array $data): array
     {
         $clean = $this->all();
-        foreach (['site_name', 'icp', 'logo_token', 'allow_skin', 'default_skin', 'guide_enabled'] as $key) {
+        foreach (['site_name', 'icp', 'logo_token', 'allow_skin', 'default_skin', 'guide_enabled', 'login_text'] as $key) {
             if (array_key_exists($key, $data)) {
                 $clean[$key] = trim((string) $data[$key]);
             }
@@ -130,19 +134,27 @@ final class SiteSettingService
         return $token !== '' ? '/attachment/download?token=' . rawurlencode($token) : '';
     }
 
+    /** 登录页宣传语（未配置/留空时回退默认文案）。 */
+    public function loginText(): string
+    {
+        $text = (string) $this->get('login_text', '');
+        return $text !== '' ? $text : self::DEFAULT_LOGIN_TEXT;
+    }
+
     /**
      * 游客/公开页面可见的安全子集（登录页等未登录入口消费）。
      * 绝不暴露 logo_token 等内部字段。
      *
-     * @return array{name:string, icp:string, logoUrl:string, icpLink:string}
+     * @return array{name:string, icp:string, logoUrl:string, icpLink:string, loginText:string}
      */
     public function publicProfile(): array
     {
         return [
-            'name'    => (string) $this->get('site_name', self::DEFAULT_SITE_NAME),
-            'icp'     => $this->icp(),
-            'logoUrl' => $this->logoUrl(),
-            'icpLink' => self::ICP_LINK,
+            'name'      => (string) $this->get('site_name', self::DEFAULT_SITE_NAME),
+            'icp'       => $this->icp(),
+            'logoUrl'   => $this->logoUrl(),
+            'icpLink'   => self::ICP_LINK,
+            'loginText' => $this->loginText(),
         ];
     }
 }

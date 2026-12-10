@@ -84,6 +84,21 @@ final class MigrationTable
         );
     }
 
+    /**
+     * 删除某迁移的 up 记录（down 回滚成功后调用）。
+     *
+     * 回滚（down）落地后必须同步清除版本记录，否则后续重装/升级会因记录仍在
+     * 而把该迁移判为"已执行"跳过，造成表已删但记录尚在、重装后表缺失的静默丢表。
+     */
+    public function forget(string $package, string $version, string $migration): void
+    {
+        $this->db->exec(
+            "DELETE FROM {$this->table} WHERE package=" . $this->quote($package)
+            . ' AND version=' . $this->quote($version)
+            . ' AND migration=' . $this->quote($migration)
+        );
+    }
+
     /** 某迁移是否已以 up 方向执行过。 */
     public function isApplied(string $package, string $version, string $migration): bool
     {

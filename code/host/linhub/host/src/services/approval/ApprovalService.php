@@ -602,7 +602,7 @@ final class ApprovalService implements Approval
         return true;
     }
 
-    public function myPending(Identity $viewer, int $page = 1, int $size = 20): array
+    public function myPending(Identity $viewer, int $page = 1, int $size = 20, string $keyword = ''): array
     {
         $db = $this->store->db();
         $rows = $db->query(
@@ -622,6 +622,11 @@ final class ApprovalService implements Approval
                 continue;
             }
             $no = (string) ($row['approval_no'] ?? '');
+            if ($keyword !== ''
+                && !str_contains((string) ($row['title'] ?? ''), $keyword)
+                && !str_contains($no, $keyword)) {
+                continue;
+            }
             if ($no === '' || isset($matched[$no])) {
                 continue;
             }
@@ -789,7 +794,7 @@ final class ApprovalService implements Approval
      *
      * @return array{total:int, page:int, size:int, items:list<array<string,mixed>>}
      */
-    public function myHandled(Identity $viewer, int $page = 1, int $size = 20, string $action = ''): array
+    public function myHandled(Identity $viewer, int $page = 1, int $size = 20, string $action = '', string $keyword = ''): array
     {
         $matched = $this->handledMatched($viewer);
         $action = in_array($action, ['approve', 'reject'], true) ? $action : '';
@@ -797,6 +802,13 @@ final class ApprovalService implements Approval
             $matched = array_filter(
                 $matched,
                 static fn (array $item): bool => (string) ($item['my_action'] ?? '') === $action
+            );
+        }
+        if ($keyword !== '') {
+            $matched = array_filter(
+                $matched,
+                static fn (array $item): bool => str_contains((string) ($item['title'] ?? ''), $keyword)
+                    || str_contains((string) ($item['approval_no'] ?? ''), $keyword)
             );
         }
 

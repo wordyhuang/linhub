@@ -1,0 +1,18 @@
+- generic [ref=e1]:
+  - generic [ref=e5]:
+    - img "LinHub 林枢" [ref=e7]
+    - generic [ref=e8]: LinHub 林枢 · 登录
+    - generic [ref=e9]:
+      - generic [ref=e10]:
+        - generic [ref=e11]: 用户名
+        - textbox "用户名" [active] [ref=e15]:
+          - /placeholder: 请输入用户名
+      - generic [ref=e16]:
+        - generic [ref=e17]: 密码
+        - textbox "密码" [ref=e21]:
+          - /placeholder: 请输入密码
+      - button "登 录" [ref=e22] [cursor=pointer]
+    - generic [ref=e24]: 演示账号：demo-admin（密码任意）
+  - generic [ref=e25] [cursor=pointer]:
+    - generic [ref=e26]: 0.081165s
+    - img "ShowPageTrace" [ref=e27]

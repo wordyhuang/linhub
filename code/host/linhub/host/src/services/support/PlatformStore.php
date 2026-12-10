@@ -31,6 +31,8 @@ final class PlatformStore
     public const LLM_CALLER_QUOTA_TABLE = 'lg_mgt_llm_caller_quota';
     public const TRANSLATION_TABLE = 'lg_mgt_translation';
     public const RECYCLE_BIN_TABLE = 'lg_mgt_recycle_bin';
+    public const SHORT_LINK_TABLE = 'lg_mgt_short_link';
+    public const SHORT_LINK_SETTING_TABLE = 'lg_mgt_short_link_setting';
     public const APPR_FLOW_TABLE = 'lg_mgt_appr_flow';
     public const APPR_INSTANCE_TABLE = 'lg_mgt_appr_instance';
     public const APPR_NODE_TABLE = 'lg_mgt_appr_node_instance';
@@ -81,6 +83,7 @@ final class PlatformStore
         $this->ensureLlmTables();
         $this->ensureTranslationTables();
         $this->ensureRecycleBinTables();
+        $this->ensureShortLinkTables();
         $this->ensureApprovalTables();
         $this->ensurePrintTplTables();
         $this->ensureSchedulerTables();
@@ -343,6 +346,58 @@ final class PlatformStore
                 $this->db->exec('ALTER TABLE ' . self::RECYCLE_BIN_TABLE . ' ADD UNIQUE KEY uk_token (token)');
                 $this->db->exec('ALTER TABLE ' . self::RECYCLE_BIN_TABLE . ' ADD INDEX idx_namespace (namespace)');
                 $this->db->exec('ALTER TABLE ' . self::RECYCLE_BIN_TABLE . ' ADD INDEX idx_expires (expires_at)');
+            }
+        }
+    }
+
+    /**
+     * 短链托管表 + 服务设置表。
+     *
+     * lg_mgt_short_link：一行 = 一条短链。code 全局唯一（小写字母+数字，剔除易混字符），
+     * target_type=path（站内路径）/ url（白名单外部地址），methods 为逗号分隔的方法白名单，
+     * expires_at 空串 = 永久有效，status=active|inactive|deleted（软删除），
+     * hit_count/last_hit_at 做命中统计（不建明细表）。
+     * lg_mgt_short_link_setting：key/value 配置，承载外部域名白名单等平台级设置。
+     */
+    public function ensureShortLinkTables(): void
+    {
+        if (!in_array(self::SHORT_LINK_TABLE, $this->db->tables(), true)) {
+            $this->db->exec(
+                'CREATE TABLE ' . self::SHORT_LINK_TABLE . ' ('
+                . $this->primaryKeySql() . ', '
+                . 'code VARCHAR(32) NOT NULL, '
+                . 'title VARCHAR(255) DEFAULT \'\', '
+                . 'target_type VARCHAR(16) NOT NULL DEFAULT \'path\', '
+                . 'target VARCHAR(1000) NOT NULL, '
+                . 'status_code INT NOT NULL DEFAULT 302, '
+                . 'methods VARCHAR(32) NOT NULL DEFAULT \'GET\', '
+                . 'pass_query INT NOT NULL DEFAULT 0, '
+                . 'status VARCHAR(16) NOT NULL DEFAULT \'active\', '
+                . 'owner_pkg VARCHAR(64) NOT NULL DEFAULT \'host\', '
+                . 'remark VARCHAR(500) DEFAULT \'\', '
+                . 'expires_at VARCHAR(40) DEFAULT \'\', '
+                . 'hit_count INT NOT NULL DEFAULT 0, '
+                . 'last_hit_at VARCHAR(40) DEFAULT \'\', '
+                . 'created_at VARCHAR(40) DEFAULT \'\', '
+                . 'updated_at VARCHAR(40) DEFAULT \'\')'
+                . $this->tableOptions()
+            );
+            if ($this->db->dialect() === 'mysql') {
+                $this->db->exec('ALTER TABLE ' . self::SHORT_LINK_TABLE . ' ADD UNIQUE KEY uk_code (code)');
+                $this->db->exec('ALTER TABLE ' . self::SHORT_LINK_TABLE . ' ADD INDEX idx_status (status)');
+            }
+        }
+        if (!in_array(self::SHORT_LINK_SETTING_TABLE, $this->db->tables(), true)) {
+            $this->db->exec(
+                'CREATE TABLE ' . self::SHORT_LINK_SETTING_TABLE . ' ('
+                . $this->primaryKeySql() . ', '
+                . 'setting_key VARCHAR(64) NOT NULL, '
+                . 'setting_value TEXT DEFAULT \'\', '
+                . 'updated_at VARCHAR(40) DEFAULT \'\')'
+                . $this->tableOptions()
+            );
+            if ($this->db->dialect() === 'mysql') {
+                $this->db->exec('ALTER TABLE ' . self::SHORT_LINK_SETTING_TABLE . ' ADD UNIQUE KEY uk_key (setting_key)');
             }
         }
     }

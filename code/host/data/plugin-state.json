@@ -1,14 +1,4 @@
 {
-    "lin\/lin-crm": {
-        "name": "lin\/lin-crm",
-        "short": "lin-crm",
-        "version": "1.0.0",
-        "state": "enabled",
-        "installed_at": "2026-11-05T23:59:35+08:00",
-        "source_dir": "E:\/framework\/LinHub\/code\/plugins\/lin-crm",
-        "backup_dir": "E:\/framework\/LinHub\/code\/host\/data\/plugin-backups\/lin\/lin-crm\/pre-install_20261105_235924_24",
-        "dependencies": []
-    },
     "lin\/lin-sales": {
         "name": "lin\/lin-sales",
         "short": "lin-sales",
@@ -27,6 +17,16 @@
         "installed_at": "2026-11-07T08:37:31+08:00",
         "source_dir": "E:\/framework\/LinHub\/code\/plugins\/linhub-guide",
         "backup_dir": "E:\/framework\/LinHub\/code\/host\/data\/plugin-backups\/lgg\/linhub-guide\/pre-install_20261107_083731_99",
+        "dependencies": []
+    },
+    "lin\/lin-crm": {
+        "name": "lin\/lin-crm",
+        "short": "lin-crm",
+        "version": "1.0.1",
+        "state": "enabled",
+        "installed_at": "2026-11-16T18:50:36+08:00",
+        "source_dir": "E:\/framework\/LinHub\/code\/plugins\/lin-crm",
+        "backup_dir": "E:\/framework\/LinHub\/code\/host\/data\/plugin-backups\/lin\/lin-crm\/pre-install_20261116_185028_02",
         "dependencies": []
     }
 }

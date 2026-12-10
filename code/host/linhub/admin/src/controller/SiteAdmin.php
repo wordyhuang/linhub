@@ -13,7 +13,7 @@ use linhub\host\services\setting\SiteSettingService;
  *
  *  - GET  /admin/site_admin/index      设置页（GUI）
  *  - GET  /admin/site_admin/state      当前设置 JSON（含 logo 预览地址）
- *  - POST /admin/site_admin/save       保存站点名称与备案号
+ *  - POST /admin/site_admin/save       保存站点名称、备案号与登录页文字
  *  - POST /admin/site_admin/appearanceSave 保存外观与引导（换肤开关 / 默认皮肤 / 系统指导按钮）
  *  - POST /admin/site_admin/logoUpload 上传/更换站点 logo（multipart 字段 file）
  *  - POST /admin/site_admin/logoReset  清除 logo（回退内置图）
@@ -51,6 +51,8 @@ class SiteAdmin extends AdminController
             'logo_token' => $svc->get('logo_token', ''),
             'logo_url'   => $svc->logoUrl(),
             'icp_link'   => SiteSettingService::ICP_LINK,
+            // 登录页宣传语原始值（空串=未设置，前端回显用；实际展示文案走 loginText() 默认回退）
+            'login_text' => $svc->get('login_text', ''),
             'allow_skin'    => $svc->skinChangeAllowed(),
             'default_skin'  => $svc->defaultSkin(),
             // 平台提供的皮肤 key 白名单（前端默认皮肤下拉按此过滤）
@@ -87,7 +89,7 @@ class SiteAdmin extends AdminController
         }
     }
 
-    /** 保存站点名称与备案号。 */
+    /** 保存站点名称、备案号与登录页文字。 */
     public function save()
     {
         $gate = $this->gateForJson();
@@ -96,8 +98,9 @@ class SiteAdmin extends AdminController
         }
         try {
             $saved = $this->service()->save([
-                'site_name' => $this->request->post('site_name', ''),
-                'icp'       => $this->request->post('icp', ''),
+                'site_name'  => $this->request->post('site_name', ''),
+                'icp'        => $this->request->post('icp', ''),
+                'login_text' => $this->request->post('login_text', ''),
             ]);
             $this->audit($gate, 'site.setting.save', 'site_name=' . $saved['site_name']);
             return $this->jsonOk(null, '全局设置已保存');

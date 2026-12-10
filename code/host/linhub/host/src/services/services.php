@@ -166,6 +166,14 @@ return [
             'desc'     => '单据打印模板服务：平台托管可打印模板（可视化编辑器+源码模式、纸张设置、预览试打）、按编号渲染（占位符/each/if、date/money 格式化、明细表跨页表头重复、页眉页脚页码、合并与分组小计、二维码条码组件）、双轨归属（平台公共+包级私有）、printUrl 一次性票据、服务端 PDF 生成（headless 浏览器）、版本快照回滚、配额、卸载孤儿态与重装接管、数据随包导出导入',
             'data_driver' => 'linhub\\host\\services\\printtpl\\PrintTplDataDriver',
         ],
+        'shortlink' => [
+            'contract' => 'linhub\\host\\services\\shortlink\\ShortLink',
+            'impl'     => 'linhub\\host\\services\\shortlink\\ShortLinkService',
+            'version'  => '1.0.0',
+            'source'   => 'host',
+            'type'     => 'hosted',
+            'desc'     => '短链服务：/s/{code} 公开跳转（站内路径/白名单外部 URL）、GET/POST/PUT 方法白名单、参数透传、有效期、启停与软删除、命中统计、超管管理页',
+        ],
     ],
 
     'changelog' => [
@@ -190,5 +198,6 @@ return [
         'approval_1.0.0' => ['2026-10-28', '新增审批服务（AP-1~AP-16）：DSL 流程模板（串行 any/all、排他/并行网关、汇合）、审批单双快照、自定义审批人解析器、双入口审批、整单驳回、事件与站内信、卸载孤儿态与重装接管、平台审批中心'],
         'approval_1.1.0' => ['2026-10-31', '新增 updateSettings 契约方法：功能包可更新审批服务设置（白名单合并语义，与平台服务设置页同源）'],
         'scheduler_1.1.0' => ['2026-11-10', '任务调度落地为异步任务托管服务：提交/周期定义/暂停恢复/立即触发/状态查询/取消/列表，三级并发闸门、租约回收、幂等与熔断、Lite/Pro 双档执行、tasks.php 处理器声明、平台调度中心'],
+        'shortlink_1.0.0' => ['2026-11-16', '新增短链服务（SL-1~SL-8）：/s/{code} 公开跳转、站内路径与白名单外部 URL、GET/POST/PUT 方法白名单（GET 302 / 非 GET 307）、参数透传、有效期 410、停用与软删除、命中统计、外部域名白名单设置、超管管理页'],
     ],
 ];

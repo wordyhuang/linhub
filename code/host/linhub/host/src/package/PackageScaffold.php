@@ -350,7 +350,15 @@ return [
 PHP;
     }
 
-    /** 默认首页视图：纯 HTML 占位页。 */
+    /**
+     * 默认首页视图：workdesktop-ai 规范骨架。
+     *
+     * 开工前置：先在 AI 工具中启用 workdesktop-ai 随包 Skill `workdesktop-page`
+     * （SKILL.md → ai-router.md → scenarios/00-common.md → 命中场景 → ai-api），见 03 §〇。
+     * 落点要求（00 铁律 12 / 03 §三 / 04 §7.2 ④）：详情/新增/编辑一律 wd-drawer-button，
+     * 跨业务页用 openTab，下载用 download；禁止 location.href / window.open。
+     * 提交前跑 `php temp/package_frontend_nav_check.php <包目录>` 与 `php temp/wdai_skill_check.php`。
+     */
     private static function indexView(string $short, string $title): string
     {
         return <<<HTML
@@ -360,10 +368,69 @@ PHP;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{$title}</title>
+    <link rel="stylesheet" href="/static/vendor/element-plus/index.css">
+    <link rel="stylesheet" href="/static/vendor/workdesktop-ai/style.css">
 </head>
 <body>
-    <h1>{$title}</h1>
-    <p>{$short} 功能包首页（平台脚手架骨架），请基于此页面开发业务内容。</p>
+    <div id="app"></div>
+
+    <!-- 字符串模板：禁止用 in-DOM 模板（见 03 前端指引 §三） -->
+    <script type="text/x-template" id="pkg-index-tpl">
+        <div class="pkg-page">
+            <wd-tips type="box" style="display:flex;margin-bottom:12px">
+                {$title} 首页（脚手架骨架）。请替换为页面功能介绍：能做什么、影响范围、关键规则/限制。
+            </wd-tips>
+
+            <wd-panel :border="true" title="{$title}" description="示例数据，请替换为真实 rows 接口。">
+                <el-table :data="rows" border max-height="480">
+                    <el-table-column prop="name" label="名称" min-width="200" />
+                    <el-table-column label="操作" width="140" fixed="right">
+                        <template #default="{ row }">
+                            <!-- 详情/编辑：一律抽屉（wd-drawer-button），不要写成整页跳转 -->
+                            <wd-drawer-button label="详情" link type="primary" size="small"
+                                              title="记录详情" :drawer-size="640">
+                                <template #default>
+                                    <el-form label-width="80px">
+                                        <el-form-item label="名称"><span>{{ row.name }}</span></el-form-item>
+                                    </el-form>
+                                </template>
+                            </wd-drawer-button>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </wd-panel>
+        </div>
+    </script>
+
+    <script src="/static/vendor/vue/vue.global.prod.js"></script>
+    <script src="/static/vendor/element-plus/index.full.min.js"></script>
+    <script src="/static/vendor/icons/index.iife.min.js"></script>
+    <script src="/static/vendor/workdesktop-ai/index.umd.js"></script>
+    <script>
+        const WD = window.WorkDesktop;
+        const { WorkDesktop } = WD;
+
+        const app = Vue.createApp({
+            template: '#pkg-index-tpl',
+            setup() {
+                const rows = Vue.ref([{ id: 1, name: '示例记录（请替换为 rows 接口数据）' }]);
+
+                // 接真实数据：WD.request.post('/{$short}/rows', {}).then(res => {
+                //     if (!res.success || !res.data) return;
+                //     rows.value = res.data.list || [];
+                // });
+
+                return { rows };
+            }
+        });
+
+        for (const [name, comp] of Object.entries(window.ElementPlusIconsVue)) {
+            app.component(name, comp);
+        }
+        app.use(ElementPlus);
+        app.use(WorkDesktop);
+        app.mount('#app');
+    </script>
 </body>
 </html>
 HTML;

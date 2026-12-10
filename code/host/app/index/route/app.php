@@ -7,6 +7,9 @@ use think\facade\Route;
 // —— 附件统一下载入口（AT-4/AT-8）：公开附件免鉴权，私有附件服务层裁决 ——
 Route::get('attachment/download', 'attach/download');
 
+// —— 短链服务公开入口（SL-6）：方法白名单与命中统计由服务层裁决 ——
+Route::any('s/:code', 'short_link/resolve')->pattern(['code' => '[A-Za-z0-9]{4,32}']);
+
 // -- 外框架通知中心（IM-7~IM-13）：接口内部校验登录态 --
 Route::get('inbox/unreadCount', 'notice/unreadCount');
 Route::get('inbox/approvalPendingCount', 'notice/approvalPendingCount');

@@ -118,14 +118,14 @@
     },
     "lin-crm@1.0.0": {
         "short": "lin-crm",
-        "title": "林客 · 销售团队 CRM",
+        "title": "林客 · CRM",
         "version": "1.0.0",
         "dir": "lgg-pkg-lin-crm",
-        "fingerprint": "723d27a524fc2b2de8162915d2269f2cd7893ecb79fd4f5f015b9c537c469945",
+        "fingerprint": "0d620e4398811dd3e3da6cd48eae15c5c969b7f7e00ee84ad1b854d5c75f0713",
         "status": "approved",
         "reviewer": "黄",
-        "reviewed_at": "2026-11-05T23:59:22+08:00",
-        "comment": "",
+        "reviewed_at": "2026-11-16T17:02:46+08:00",
+        "comment": "平台静态资源发布机制对接：selfcheck 12项全过，manifest声明与页面URL\/实文件三方一致",
         "history": [
             {
                 "status": "approved",
@@ -162,6 +162,30 @@
                 "reviewer": "黄",
                 "reviewed_at": "2026-11-05T23:59:22+08:00",
                 "comment": ""
+            },
+            {
+                "status": "approved",
+                "reviewer": "黄",
+                "reviewed_at": "2026-11-16T15:18:05+08:00",
+                "comment": ""
+            },
+            {
+                "status": "approved",
+                "reviewer": "黄",
+                "reviewed_at": "2026-11-16T15:26:01+08:00",
+                "comment": ""
+            },
+            {
+                "status": "approved",
+                "reviewer": "黄",
+                "reviewed_at": "2026-11-16T15:40:23+08:00",
+                "comment": ""
+            },
+            {
+                "status": "approved",
+                "reviewer": "黄",
+                "reviewed_at": "2026-11-16T17:02:46+08:00",
+                "comment": "平台静态资源发布机制对接：selfcheck 12项全过，manifest声明与页面URL\/实文件三方一致"
             }
         ]
     },
@@ -230,6 +254,25 @@
                 "reviewer": "黄",
                 "reviewed_at": "2026-11-07T07:56:17+08:00",
                 "comment": ""
+            }
+        ]
+    },
+    "lin-crm@1.0.1": {
+        "short": "lin-crm",
+        "title": "林客 · CRM",
+        "version": "1.0.1",
+        "dir": "lgg-pkg-lin-crm",
+        "fingerprint": "3bcd4444a7415138fe434d20abce6a39bf30860d92e524c407d436f8e71b7530",
+        "status": "approved",
+        "reviewer": "黄",
+        "reviewed_at": "2026-11-16T18:50:09+08:00",
+        "comment": "1.0.1 identity columns to varchar(64), remove int casts, selfcheck 13\/13",
+        "history": [
+            {
+                "status": "approved",
+                "reviewer": "黄",
+                "reviewed_at": "2026-11-16T18:50:09+08:00",
+                "comment": "1.0.1 identity columns to varchar(64), remove int casts, selfcheck 13\/13"
             }
         ]
     }

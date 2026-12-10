@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace linhub\host\integration;
 
+use linhub\host\lifecycle\Files;
 use linhub\host\migration\DbGateway;
 use linhub\host\services\PlatformDataImporter;
 use linhub\host\services\approval\ApprovalFlowSeeder;
@@ -99,6 +100,14 @@ final class IntegrationManager
             );
         }
 
+        // 包静态资源发布（SOP F-11）：public/lgg/<short>/ → Web 根 /lgg/<short>/
+        // 失败仅告警不阻断接入（与翻译种子等可选步骤同级）
+        try {
+            $this->publishAssets($loadRoot, $manifest);
+        } catch (\Throwable $e) {
+            $this->warnings[] = '包静态资源发布失败：' . $e->getMessage();
+        }
+
         // 翻译种子：安装 upsert、升级全量覆盖（未注入 DB 网关时跳过，容忍无 DB 环境）
         if ($this->db !== null) {
             $seeder = new TranslationSeeder(new PlatformStore($this->db));
@@ -158,7 +167,7 @@ final class IntegrationManager
     }
 
     /** 按包定向清理其全部接入点，并清空指向该包的界面替换生效选择。 */
-    public function remove(string $short): void
+    public function remove(string $short, ?string $hostPublicRoot = null): void
     {
         $data = $this->store->read();
         unset($data[$short]);
@@ -171,6 +180,144 @@ final class IntegrationManager
             }
         }
         $this->store->write($data);
+        // 卸载同步清理已发布的包静态资源（Web 根 lgg/<short>/），失败不阻断卸载
+        if ($hostPublicRoot !== null) {
+            try {
+                self::unpublishAssets($hostPublicRoot, $short);
+            } catch (\Throwable) {
+                // 容忍为孤儿目录，不影响卸载结果
+            }
+        }
+    }
+
+    /**
+     * 发布包静态资源到宿主 Web 根（SOP F-11）。
+     *
+     * 声明强制：仅发布 manifest（功能包主文件）resources.files 中以 public/ 开头的声明项，
+     * 未在主文件声明的静态资源一律不发布（平台不做任何隐式扫描发布）。
+     * 包内 public/ 目录不经发布不可被 Web 访问（Web 根为 code/host/public），
+     * 而 SOP 约定包页面以 URL /lgg/<short>/... 引用包内静态资源。本方法将声明项
+     * 同步到 Web 根同名相对路径（public/ 前缀剥离），保证「页面 URL ↔ 包内文件 ↔
+     * manifest files 声明」三方一致。同步前清空目标目录（升级时移除已废弃资源）。
+     *
+     * 生命周期回收：禁用（ToggleManager onDisable → remove）、删除（卸载 destroy → remove）
+     * 均经 unpublishAssets 回收；启用（onEnable → install）与升级（upgradeHandler）重新发布。
+     */
+    public function publishAssets(string $loadRoot, array $manifest): void
+    {
+        $short = (string) ($manifest['short'] ?? '');
+        $root = rtrim($loadRoot, '/\\') . '/' . $short;
+        $hostPublic = self::hostPublicFromLoadRoot($loadRoot);
+        $decls = (array) ($manifest['resources']['files'] ?? []);
+
+        // 声明强制审计：包内 public/ 下存在未被主文件声明覆盖的文件时告警（不发布、不阻断）
+        $this->auditUndeclaredAssets($root, $short, $decls);
+
+        foreach ($decls as $rel) {
+            $rel = str_replace('\\', '/', trim((string) $rel, '/\\'));
+            if ($rel === '' || !str_starts_with($rel, 'public/')) {
+                continue; // 仅发布 public/ 声明；其余路径不属于 Web 静态资源
+            }
+            $targetRel = substr($rel, strlen('public/'));
+            if ($targetRel === '') {
+                continue;
+            }
+            $src = $root . '/' . $rel;
+            $realRoot = realpath($root);
+            $realSrc = realpath($src);
+            if ($realRoot === false || $realSrc === false) {
+                $this->warnings[] = "静态资源声明缺失，跳过发布：{$rel}";
+                continue;
+            }
+            if (!str_starts_with(str_replace('\\', '/', $realSrc), str_replace('\\', '/', $realRoot) . '/')) {
+                $this->warnings[] = "静态资源声明越出包根，拒绝发布：{$rel}";
+                continue;
+            }
+            $dst = $hostPublic . '/' . $targetRel;
+            $realHostPublic = realpath($hostPublic);
+            if ($realHostPublic === false) {
+                throw new \RuntimeException("宿主 Web 根不存在：{$hostPublic}");
+            }
+            // 先确保目标父目录存在（包级目录按需创建），再做越界校验
+            if (!is_dir(dirname($dst))) {
+                mkdir(dirname($dst), 0777, true);
+            }
+            $dstParent = realpath(dirname($dst));
+            if ($dstParent === false || !str_starts_with(str_replace('\\', '/', $dstParent), str_replace('\\', '/', $realHostPublic))) {
+                $this->warnings[] = "静态资源目标越出 Web 根，拒绝发布：{$targetRel}";
+                continue;
+            }
+            if (is_dir($realSrc)) {
+                if (is_dir($dst)) {
+                    Files::deleteTree($dst); // 同步式发布：清空旧目录再拷贝，升级后无残留废弃资源
+                }
+                Files::copyDir($realSrc, $dst);
+            } elseif (is_file($realSrc)) {
+                if (!is_dir($dstParent)) {
+                    mkdir($dstParent, 0777, true);
+                }
+                copy($realSrc, $dst);
+            }
+        }
+    }
+
+    /** 清理某包已发布的静态资源（Web 根 lgg/<short>/）。 */
+    public static function unpublishAssets(string $hostPublicRoot, string $short): void
+    {
+        $target = rtrim($hostPublicRoot, '/\\') . '/lgg/' . $short;
+        if (is_dir($target)) {
+            Files::deleteTree($target);
+        }
+    }
+
+    /**
+     * 未声明静态资源审计：包内 public/ 下实际存在、但未被 resources.files 声明覆盖的文件。
+     *
+     * 静态资源必须经功能包主文件（manifest.php）声明才会发布——未声明一律不发布，
+     * 此处仅产出告警供安装结果/审核页可见，防「文件在包里却 404」的静默缺口。
+     */
+    private function auditUndeclaredAssets(string $root, string $short, array $decls): void
+    {
+        $publicDir = $root . '/public';
+        if (!is_dir($publicDir)) {
+            return;
+        }
+        // 把声明项展开为「public/ 之后」的相对路径前缀集合（目录声明带尾 /）
+        $prefixes = [];
+        foreach ($decls as $rel) {
+            $rel = str_replace('\\', '/', trim((string) $rel, '/\\'));
+            if ($rel === '' || !str_starts_with($rel, 'public/')) {
+                continue;
+            }
+            $prefixes[] = substr($rel, strlen('public/')) . '/';
+        }
+        if ($prefixes === []) {
+            $this->warnings[] = '包内存在 public/ 静态资源但 manifest.resources.files 未声明，均不发布';
+            return;
+        }
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($publicDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY,
+        );
+        foreach ($iterator as $f) {
+            $rel = str_replace('\\', '/', substr((string) $f->getPathname(), strlen($publicDir) + 1));
+            $covered = false;
+            foreach ($prefixes as $p) {
+                if (str_starts_with($rel . '/', $p) || str_starts_with($rel, $p)) {
+                    $covered = true;
+                    break;
+                }
+            }
+            if (!$covered) {
+                $this->warnings[] = "静态资源未在 manifest.resources.files 声明，不发布：public/{$rel}";
+            }
+        }
+    }
+
+    /** 由 loadRoot（code/plugins）推导宿主 Web 根（code/host/public）。 */
+    private static function hostPublicFromLoadRoot(string $loadRoot): string
+    {
+        return dirname(rtrim($loadRoot, '/\\')) . '/host/public';
     }
 
     /** 最近一次装配产生的警告（无效权限代码 / 无效 route 等）。 */
@@ -243,7 +390,9 @@ final class IntegrationManager
     public static function removeHandler(string $registryFile): callable
     {
         return static function (string $short) use ($registryFile): void {
-            (new self(new IntegrationRegistry($registryFile)))->remove($short);
+            // registryFile 位于 code/host/data/...，由其推导宿主 Web 根（code/host/public）用于资源清理
+            $hostPublic = dirname($registryFile, 3) . DIRECTORY_SEPARATOR . 'public';
+            (new self(new IntegrationRegistry($registryFile)))->remove($short, is_dir($hostPublic) ? $hostPublic : null);
         };
     }
 }

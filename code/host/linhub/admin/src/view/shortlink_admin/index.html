@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>短链服务 - LinHub 林枢</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <link rel="stylesheet" href="/static/vendor/element-plus/index.css">
+  <link rel="stylesheet" href="/static/vendor/workdesktop-ai/style.css">
+  <link rel="stylesheet" href="/static/linhub/cards.css">
+  <style>
+    html, body, #app { height: 100%; margin: 0; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .sl-page { height: 100%; padding: 16px 20px 24px; box-sizing: border-box; }
+    .sl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .sl-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    .sl-pager { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .sl-stat { display: flex; gap: 12px; margin-bottom: 12px; align-items: center; }
+    .sl-stat .el-tag { font-size: 12px; }
+    .sl-target { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sl-code { font-weight: 600; letter-spacing: 0.5px; }
+    .sl-row { display: flex; gap: 4px; align-items: center; }
+  </style>
+</head>
+
+<body>
+  <div id="app"></div>
+
+  <script type="text/x-template" id="sl-tpl">
+    <div class="sl-page">
+      <wd-panel description-align="right" :border="true">
+        <wd-tips type="box" style="margin-bottom:12px">
+          短链服务（SL）：公开入口 <span class="sl-mono">/s/{code}</span> 指向固定资源（页面 / JSON / 下载文件等）。
+          跳转目标支持站内路径与白名单外部地址；GET 走 302，POST/PUT 走 307；到期返回 410，停用返回 403，方法不允许返回 405。
+        </wd-tips>
+
+        <div class="sl-stat">
+          <el-tag effect="plain">总数 {{ stats.total }}</el-tag>
+          <el-tag type="success" effect="plain">有效 {{ stats.active }}</el-tag>
+          <el-tag type="info" effect="plain">停用 {{ stats.inactive }}</el-tag>
+          <el-tag type="danger" effect="plain">已过期 {{ stats.expired }}</el-tag>
+          <el-tag type="warning" effect="plain">累计命中 {{ stats.hits }}</el-tag>
+          <div style="flex:1"></div>
+          <el-button type="primary" size="small" :icon="Plus" @click="openCreate">新建短链</el-button>
+          <el-button size="small" :icon="Setting" @click="openSettings">访问设置</el-button>
+        </div>
+
+        <form class="sl-filter" @submit.prevent="search">
+          <el-input v-model="filters.keyword" placeholder="短码 / 名称 / 目标" style="width:220px" clearable @keyup.enter="search" />
+          <el-select v-model="filters.status" placeholder="状态" style="width:130px" clearable>
+            <el-option label="启用" value="active" />
+            <el-option label="停用" value="inactive" />
+            <el-option label="已删除" value="deleted" />
+          </el-select>
+          <el-select v-model="filters.target_type" placeholder="目标类型" style="width:130px" clearable>
+            <el-option label="站内路径" value="path" />
+            <el-option label="外部地址" value="url" />
+          </el-select>
+          <el-select v-model="filters.expired" placeholder="有效期" style="width:130px" clearable>
+            <el-option label="已过期" value="yes" />
+            <el-option label="未过期" value="no" />
+          </el-select>
+          <el-button native-type="submit" type="primary" :icon="Search" :loading="loading">检索</el-button>
+          <el-button :icon="RefreshLeft" @click="reset">重置</el-button>
+        </form>
+
+        <wd-data-grid :data-source="rows" border stripe :with-index="false" :with-pager="false" v-loading="loading">
+          <el-table-column label="短链" min-width="190">
+            <template #default="{ row }">
+              <div class="sl-row">
+                <span class="sl-mono sl-code">{{ row.code }}</span>
+                <el-button size="small" text type="primary" :icon="CopyDocument" @click="copyLink(row)" />
+              </div>
+              <div class="sl-mono" style="color:#909399">/s/{{ row.code }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="title" label="名称" min-width="140">
+            <template #default="{ row }">{{ row.title || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="跳转目标" min-width="260">
+            <template #default="{ row }">
+              <div class="sl-target" :title="row.target"><span class="sl-mono">{{ row.target }}</span></div>
+              <el-tag size="small" effect="plain" :type="row.target_type === 'url' ? 'warning' : 'info'">
+                {{ row.target_type === 'url' ? '外部地址' : '站内路径' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="方法" width="130">
+            <template #default="{ row }">
+              <el-tag v-for="m in row.methods" :key="m" size="small" style="margin-right:4px">{{ m }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="透传" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.pass_query ? 'success' : 'info'" effect="plain">
+                {{ row.pass_query ? '是' : '否' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag v-if="row.status === 'deleted'" size="small" type="info">已删除</el-tag>
+              <el-tag v-else-if="row.is_expired" size="small" type="danger">已过期</el-tag>
+              <el-tag v-else-if="row.status === 'inactive'" size="small" type="warning">已停用</el-tag>
+              <el-tag v-else size="small" type="success">启用中</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="有效期" min-width="170">
+            <template #default="{ row }">
+              <span v-if="!row.expires_at"><el-tag size="small" effect="plain">永久</el-tag></span>
+              <span v-else class="sl-mono">{{ row.expires_at }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="命中" width="90">
+            <template #default="{ row }">{{ row.hit_count }}</template>
+          </el-table-column>
+          <el-table-column label="最近命中" min-width="170">
+            <template #default="{ row }"><span class="sl-mono">{{ row.last_hit_at || '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="操作" width="250" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" text type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" text type="primary" @click="openLink(row)">访问</el-button>
+              <wd-popconfirm-button v-if="row.status === 'active'" size="small" text type="warning"
+                                    title="停用后该短链立即返回 403，确认停用？"
+                                    api="/admin/ShortLinkAdmin/toggle"
+                                    :api-param="{ code: row.code, status: 'inactive' }"
+                                    :head-refresh-datagrid="false" @api-success="load">停用</wd-popconfirm-button>
+              <wd-popconfirm-button v-else-if="row.status === 'inactive'" size="small" text type="success"
+                                    title="确认启用该短链？"
+                                    api="/admin/ShortLinkAdmin/toggle"
+                                    :api-param="{ code: row.code, status: 'active' }"
+                                    :head-refresh-datagrid="false" @api-success="load">启用</wd-popconfirm-button>
+              <wd-popconfirm-button size="small" text type="danger"
+                                    title="软删除后该短链立即返回 404，确认删除？"
+                                    api="/admin/ShortLinkAdmin/delete" :api-param="{ code: row.code }"
+                                    :head-refresh-datagrid="false" @api-success="load">删除</wd-popconfirm-button>
+            </template>
+          </el-table-column>
+          <template #empty><el-empty description="暂无短链" :image-size="80" /></template>
+        </wd-data-grid>
+
+        <div class="sl-pager">
+          <el-pagination
+            v-model:current-page="page" v-model:page-size="size"
+            :total="total" :page-sizes="[20, 50, 100]"
+            layout="total, sizes, prev, pager, next, jumper"
+            @current-change="load" @size-change="onSizeChange" />
+        </div>
+      </wd-panel>
+
+      <!-- 新建 / 编辑抽屉 -->
+      <el-drawer v-model="editorVisible" :title="editor.code ? '编辑短链' : '新建短链'" size="520px">
+        <el-form label-width="96px" label-position="right">
+          <el-form-item label="短码" v-if="editor.code">
+            <span class="sl-mono sl-code">{{ editor.code }}</span>
+            <span class="sl-mono" style="margin-left:8px;color:#909399">/s/{{ editor.code }}</span>
+          </el-form-item>
+          <el-form-item label="名称">
+            <el-input v-model="editor.title" maxlength="255" placeholder="用于后台识别，如：官网首页" />
+          </el-form-item>
+          <el-form-item label="目标类型">
+            <el-radio-group v-model="editor.target_type">
+              <el-radio value="path">站内路径</el-radio>
+              <el-radio value="url">外部地址</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="跳转目标">
+            <el-input v-model="editor.target" type="textarea" :rows="3"
+                      :placeholder="editor.target_type === 'url' ? 'https://example.com/path' : '/admin/home 或 /attachment/download?token=xxx'" />
+            <div style="font-size:12px;color:#909399;line-height:1.6;margin-top:4px">
+              {{ editor.target_type === 'url'
+                ? '外部地址必须是 http/https，且域名命中「访问设置」白名单；白名单为空时全部拒绝。'
+                : '站内路径必须以 / 开头，禁止 // 开头与协议前缀。' }}
+            </div>
+          </el-form-item>
+          <el-form-item label="允许方法">
+            <el-checkbox-group v-model="editor.methods">
+              <el-checkbox value="GET">GET</el-checkbox>
+              <el-checkbox value="POST">POST</el-checkbox>
+              <el-checkbox value="PUT">PUT</el-checkbox>
+            </el-checkbox-group>
+            <div style="font-size:12px;color:#909399">GET 命中返回 302；包含 POST/PUT 时统一返回 307（保留方法与请求体）。</div>
+          </el-form-item>
+          <el-form-item label="参数透传">
+            <el-switch v-model="editor.pass_query" />
+            <span style="font-size:12px;color:#909399;margin-left:8px">开启后请求 query 合并到跳转目标（同名以请求参数为准）。</span>
+          </el-form-item>
+          <el-form-item label="有效期">
+            <el-date-picker v-model="editor.expires_at" type="datetime" style="width:100%"
+                            value-format="YYYY-MM-DD HH:mm:ss" placeholder="留空 = 永久有效" clearable />
+          </el-form-item>
+          <el-form-item label="状态">
+            <el-radio-group v-model="editor.status">
+              <el-radio value="active">启用</el-radio>
+              <el-radio value="inactive">停用</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="备注">
+            <el-input v-model="editor.remark" type="textarea" :rows="2" maxlength="500" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="editorVisible = false">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </template>
+      </el-drawer>
+
+      <!-- 访问设置：外部域名白名单 -->
+      <el-drawer v-model="settingsVisible" title="访问设置" size="480px">
+        <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px"
+                  title="外部域名白名单：一行一个域名（可粘贴逗号分隔）；支持 *.example.com 匹配子域名。留空表示拒绝全部外部地址。" />
+        <el-input v-model="allowedDomainsText" type="textarea" :rows="14"
+                  placeholder="example.com&#10;*.example.org" />
+        <template #footer>
+          <el-button @click="settingsVisible = false">取消</el-button>
+          <el-button type="primary" :loading="savingSettings" @click="saveSettings">保存白名单</el-button>
+        </template>
+      </el-drawer>
+    </div>
+  </script>
+
+  <script src="/static/vendor/vue/vue.global.prod.js"></script>
+  <script src="/static/vendor/element-plus/index.full.min.js"></script>
+  <script src="/static/vendor/icons/index.iife.min.js"></script>
+  <script src="/static/vendor/workdesktop-ai/index.umd.js"></script>
+  <script src="/static/linhub/auth-guard.js?v=2"></script>
+  <script>
+    const WD = window.WorkDesktop;
+    const ElementPlus = window.ElementPlus;
+    const { WorkDesktop } = WD;
+    const { ref, reactive } = Vue;
+    const { Search, RefreshLeft, Plus, Setting, CopyDocument } = window.ElementPlusIconsVue || {};
+
+    const app = Vue.createApp({
+      template: '#sl-tpl',
+      setup() {
+        const loading = ref(false);
+        const saving = ref(false);
+        const savingSettings = ref(false);
+        const rows = ref([]);
+        const total = ref(0);
+        const page = ref(1);
+        const size = ref(20);
+        const filters = reactive({ keyword: '', status: '', target_type: '', expired: '' });
+        const stats = reactive({ total: 0, active: 0, inactive: 0, expired: 0, hits: 0 });
+
+        const editorVisible = ref(false);
+        const editor = reactive({
+          code: '', title: '', target_type: 'path', target: '',
+          methods: ['GET'], pass_query: false, expires_at: '', status: 'active', remark: ''
+        });
+
+        const settingsVisible = ref(false);
+        const allowedDomainsText = ref('');
+
+        function qs(obj) {
+          const p = new URLSearchParams();
+          for (const [k, v] of Object.entries(obj)) { if (v !== '' && v != null) p.append(k, v); }
+          const s = p.toString();
+          return s ? '?' + s : '';
+        }
+
+        async function load() {
+          loading.value = true;
+          try {
+            const res = await WD.request.get('/admin/ShortLinkAdmin/rows' + qs({
+              ...filters, page: page.value, size: size.value
+            }));
+            if (!res.success) {
+              ElementPlus.ElMessage.error(res.message || '加载失败');
+              return;
+            }
+            rows.value = res.data.list || [];
+            total.value = res.data.total || 0;
+            const st = res.data.stats || {};
+            stats.total = st.total || 0;
+            stats.active = st.active || 0;
+            stats.inactive = st.inactive || 0;
+            stats.expired = st.expired || 0;
+            stats.hits = st.hits || 0;
+            allowedDomainsText.value = (res.data.settings && res.data.settings.allowed_domains_text) || '';
+          } finally {
+            loading.value = false;
+          }
+        }
+
+        function search() { page.value = 1; load(); }
+        function reset() {
+          filters.keyword = ''; filters.status = ''; filters.target_type = ''; filters.expired = '';
+          page.value = 1; load();
+        }
+        function onSizeChange() { page.value = 1; load(); }
+
+        function openCreate() {
+          Object.assign(editor, {
+            code: '', title: '', target_type: 'path', target: '',
+            methods: ['GET'], pass_query: false, expires_at: '', status: 'active', remark: ''
+          });
+          editorVisible.value = true;
+        }
+
+        /** ISO/任意可解析时间 → datetime picker 需要的本地格式。 */
+        function toLocalInput(value) {
+          if (!value) return '';
+          const d = new Date(value);
+          if (isNaN(d.getTime())) return '';
+          const p = (n) => String(n).padStart(2, '0');
+          return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+            + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+        }
+
+        function openEdit(row) {
+          Object.assign(editor, {
+            code: row.code,
+            title: row.title || '',
+            target_type: row.target_type || 'path',
+            target: row.target || '',
+            methods: (row.methods || ['GET']).slice(),
+            pass_query: !!row.pass_query,
+            expires_at: toLocalInput(row.expires_at),
+            status: row.status === 'inactive' ? 'inactive' : 'active',
+            remark: row.remark || ''
+          });
+          editorVisible.value = true;
+        }
+
+        async function save() {
+          if (!editor.target.trim()) {
+            ElementPlus.ElMessage.warning('请填写跳转目标');
+            return;
+          }
+          if (editor.methods.length === 0) {
+            ElementPlus.ElMessage.warning('至少允许一种请求方法');
+            return;
+          }
+          saving.value = true;
+          try {
+            const res = await WD.request.post('/admin/ShortLinkAdmin/save', {
+              code: editor.code,
+              title: editor.title,
+              target_type: editor.target_type,
+              target: editor.target,
+              methods: editor.methods.join(','),
+              pass_query: editor.pass_query ? 1 : 0,
+              expires_at: editor.expires_at || '',
+              status: editor.status,
+              remark: editor.remark
+            });
+            ElementPlus.ElMessage[res.success ? 'success' : 'error'](
+              res.message || (res.success ? '已保存' : '保存失败'));
+            if (res.success) {
+              editorVisible.value = false;
+              load();
+            }
+          } finally {
+            saving.value = false;
+          }
+        }
+
+        async function copyLink(row) {
+          const url = location.origin + '/s/' + row.code;
+          try {
+            await navigator.clipboard.writeText(url);
+            ElementPlus.ElMessage.success('已复制：' + url);
+          } catch (e) {
+            ElementPlus.ElMessage.warning('复制失败，请手动复制：' + url);
+          }
+        }
+
+        function openLink(row) {
+          window.open('/s/' + row.code, '_blank');
+        }
+
+        function openSettings() {
+          settingsVisible.value = true;
+        }
+
+        async function saveSettings() {
+          savingSettings.value = true;
+          try {
+            const res = await WD.request.post('/admin/ShortLinkAdmin/settingsSave', {
+              allowed_domains: allowedDomainsText.value
+            });
+            ElementPlus.ElMessage[res.success ? 'success' : 'error'](
+              res.message || (res.success ? '已保存' : '保存失败'));
+            if (res.success) {
+              allowedDomainsText.value = (res.data && res.data.allowed_domains_text) || '';
+              settingsVisible.value = false;
+              load();
+            }
+          } finally {
+            savingSettings.value = false;
+          }
+        }
+
+        load();
+
+        return {
+          loading, saving, savingSettings, rows, total, page, size, filters, stats,
+          editorVisible, editor, settingsVisible, allowedDomainsText,
+          load, search, reset, onSizeChange, openCreate, openEdit, save,
+          copyLink, openLink, openSettings, saveSettings,
+          Search, RefreshLeft, Plus, Setting, CopyDocument
+        };
+      }
+    });
+
+    for (const [name, comp] of Object.entries(window.ElementPlusIconsVue)) {
+      app.component(name, comp);
+    }
+    app.use(ElementPlus);
+    app.use(WorkDesktop);
+    app.mount('#app');
+  </script>
+</body>
+
+</html>

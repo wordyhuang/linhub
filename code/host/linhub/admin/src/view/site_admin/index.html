@@ -74,7 +74,7 @@
           <!-- 站点信息（品牌 + 站点名 / 备案号 + logo） -->
           <section class="gs-card">
             <div class="gs-card-title">站点信息</div>
-            <div class="gs-card-desc">站点名称、网络备案号（ICP）与站点 logo，用于登录页、工作台及浏览器标题等全站品牌展示</div>
+            <div class="gs-card-desc">站点名称、网络备案号（ICP）、登录页宣传语与站点 logo，用于登录页、工作台及浏览器标题等全站品牌展示</div>
             <div class="gs-brand">
               <el-upload :show-file-list="false" :http-request="uploadLogo" accept="image/*" :before-upload="beforeUpload">
                 <div class="gs-logo" v-loading="uploading" title="点击上传 / 更换 logo">
@@ -98,6 +98,10 @@
                 <div class="gs-hint">有值时显示在登录页底部，点击跳转
                   <a :href="icpLink" target="_blank" rel="noopener" style="color:var(--el-color-primary,#0066cc)">工信部备案管理系统</a>。
                 </div>
+              </el-form-item>
+              <el-form-item label="登录页文字">
+                <el-input v-model="form.login_text" placeholder="安全可靠的企业级应用与协同平台" maxlength="60" show-word-limit />
+                <div class="gs-hint">登录页左侧品牌区展示的宣传语，留空时使用默认文案</div>
               </el-form-item>
             </el-form>
             <div class="gs-foot">
@@ -300,7 +304,7 @@
         const saving = ref(false);
         const uploading = ref(false);
         const icpLink = ref('https://beian.miit.gov.cn/');
-        const form = reactive({ site_name: '', icp: '' });
+        const form = reactive({ site_name: '', icp: '', login_text: '' });
         const state = reactive({ logo_token: '', logo_url: '' });
         const nonce = ref(Date.now());
         const previewUrl = computed(() =>
@@ -316,6 +320,7 @@
           }
           form.site_name = res.data.site_name || '';
           form.icp = res.data.icp || '';
+          form.login_text = res.data.login_text || '';
           state.logo_token = res.data.logo_token || '';
           state.logo_url = res.data.logo_url || '';
           icpLink.value = res.data.icp_link || 'https://beian.miit.gov.cn/';
@@ -376,7 +381,7 @@
           }
           saving.value = true;
           try {
-            const res = await WD.request.post('/admin/site_admin/save', { site_name: form.site_name, icp: form.icp });
+            const res = await WD.request.post('/admin/site_admin/save', { site_name: form.site_name, icp: form.icp, login_text: form.login_text });
             ElementPlus.ElMessage[res.success ? 'success' : 'error'](res.message || (res.success ? '已保存' : '保存失败'));
             if (res.success) loadSite();
           } finally {

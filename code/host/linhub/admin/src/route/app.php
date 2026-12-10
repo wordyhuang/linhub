@@ -180,6 +180,7 @@ Route::post('scheduler_admin/tickNow', 'scheduler_admin/tickNow');
 Route::get('approval_admin/index', 'approval_admin/index');
 Route::get('approval_admin/workbench', 'approval_admin/workbench');
 Route::get('approval_admin/detail', 'approval_admin/detail');
+Route::get('approval_admin/workbenchDetail', 'approval_admin/workbenchDetail');
 Route::get('approval_admin/flowIndex', 'approval_admin/flowIndex');
 Route::get('approval_admin/flowEditor', 'approval_admin/flowEditor');
 Route::get('approval_admin/rows', 'approval_admin/rows');
@@ -196,6 +197,15 @@ Route::post('approval_admin/cancel', 'approval_admin/cancel');
 Route::get('approval_admin/settings', 'approval_admin/settings');
 Route::get('approval_admin/settingsData', 'approval_admin/settingsData');
 Route::post('approval_admin/settingsSave', 'approval_admin/settingsSave');
+
+// —— 平台公共服务：SL 短链服务（清单 / 新建 / 启停 / 删除 / 外部域名白名单） ——
+Route::get('ShortLinkAdmin/index', 'short_link_admin/index');
+Route::get('ShortLinkAdmin/rows', 'short_link_admin/rows');
+Route::get('ShortLinkAdmin/settings', 'short_link_admin/settings');
+Route::post('ShortLinkAdmin/save', 'short_link_admin/save');
+Route::post('ShortLinkAdmin/delete', 'short_link_admin/delete');
+Route::post('ShortLinkAdmin/toggle', 'short_link_admin/toggle');
+Route::post('ShortLinkAdmin/settingsSave', 'short_link_admin/settingsSave');
 
 // —— 平台公共服务：LS-6 登录态查看（只读） ——
 Route::get('login_state_admin/index', 'login_state_admin/index');

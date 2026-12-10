@@ -14,6 +14,9 @@ use think\facade\Route;
 
 Route::get('attachment/download', '\app\index\controller\Attach@download');
 
+// —— 短链服务公开入口（SL-6）：/s/{code}，方法白名单与命中统计由服务层裁决 ——
+Route::any('s/:code', '\app\index\controller\ShortLink@resolve')->pattern(['code' => '[A-Za-z0-9]{4,32}']);
+
 Route::get('inbox/unreadCount', '\app\index\controller\Notice@unreadCount');
 Route::get('inbox/approvalPendingCount', '\app\index\controller\Notice@approvalPendingCount');
 Route::get('inbox/list', '\app\index\controller\Notice@list');

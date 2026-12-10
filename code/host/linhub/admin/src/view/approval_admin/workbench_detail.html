@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>审批单详情 - LinHub 林枢</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <link rel="stylesheet" href="/static/vendor/element-plus/index.css">
+  <link rel="stylesheet" href="/static/vendor/workdesktop-ai/style.css">
+  <style>
+    html, body, #app { height: 100%; margin: 0; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .ap-page { height: 100%; padding: 16px 20px 28px; box-sizing: border-box; overflow: auto; }
+    .ap-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+
+    /* —— 顶部单据头 —— */
+    .ap-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .ap-title { font-size: 18px; font-weight: 700; line-height: 1.4; word-break: break-all; }
+    .ap-sub { margin-top: 6px; font-size: 12px; color: #64748b; display: flex; gap: 14px; flex-wrap: wrap; }
+
+    /* —— 待我审批提示条 —— */
+    .ap-actbar { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; display: flex; align-items: center; gap: 12px; }
+    .ap-actbar .txt { font-size: 13px; color: #92400e; flex: 1 1 auto; }
+
+    .ap-section { margin-top: 18px; }
+    .ap-section h4 { margin: 0 0 10px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+    /* —— 提交内容键值表 —— */
+    .ap-kv { width: 100%; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+    .ap-kv .row { display: flex; border-bottom: 1px solid #f1f5f9; }
+    .ap-kv .row:last-child { border-bottom: none; }
+    .ap-kv .k { flex: 0 0 180px; padding: 8px 12px; background: #f8fafc; font-size: 12px; color: #475569; word-break: break-all; }
+    .ap-kv .v { flex: 1 1 auto; padding: 8px 12px; font-size: 13px; color: #0f172a; word-break: break-all; white-space: pre-wrap; }
+
+    /* —— 审批进度节点卡 —— */
+    .ap-node { border: 1px solid #e5e7eb; border-left-width: 4px; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; background: #fff; }
+    .ap-node.is-active { border-left-color: #f59e0b; background: #fffdf5; }
+    .ap-node.is-approved { border-left-color: #22c55e; }
+    .ap-node.is-rejected { border-left-color: #ef4444; }
+    .ap-node.is-waiting { border-left-color: #cbd5e1; }
+    .ap-node.is-skipped { border-left-color: #94a3b8; opacity: .75; }
+    .ap-node.is-error { border-left-color: #ef4444; background: #fef2f2; }
+    .ap-node-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ap-node-name { font-size: 13px; font-weight: 600; }
+    .ap-node-meta { margin-top: 6px; font-size: 12px; color: #64748b; display: flex; gap: 14px; flex-wrap: wrap; }
+    .ap-gateway { font-size: 12px; color: #64748b; padding: 4px 0 4px 14px; }
+
+    .ap-payload { background: #0f172a; color: #e2e8f0; border-radius: 6px; padding: 12px; margin: 0; overflow: auto; max-height: 300px; font-size: 12px; line-height: 1.6; }
+    .ap-empty { color: #94a3b8; font-size: 13px; padding: 8px 0; }
+    .ap-timeline { padding-left: 4px; }
+  </style>
+</head>
+
+<body>
+  <div id="app"></div>
+
+  <script type="text/x-template" id="ap-detail-tpl">
+    <div class="ap-page" v-loading="loading">
+      <template v-if="detail.approval_no">
+        <!-- —— 单据头：标题 + 状态 + 关键人/时 —— -->
+        <div class="ap-head">
+          <div style="flex:1 1 auto; min-width: 0;">
+            <div class="ap-title">
+              {{ detail.title || '未命名单据' }}
+              <el-tag size="default" :type="statusType(detail.status)" style="margin-left:8px;vertical-align:2px">{{ statusText(detail.status) }}</el-tag>
+              <el-tag v-if="detail.orphaned" size="small" type="warning" effect="dark">包已卸载（冻结）</el-tag>
+            </div>
+            <div class="ap-sub">
+              <span>单号 <span class="ap-mono">{{ detail.approval_no }}</span></span>
+              <span>提交人 {{ detail.submitter_name || detail.submitter_id }}</span>
+              <span>提交于 {{ detail.submitted_at }}</span>
+              <span v-if="detail.finished_at">结束于 {{ detail.finished_at }}</span>
+            </div>
+          </div>
+          <div style="flex:0 0 auto">
+            <el-button size="small" :icon="Refresh" circle @click="load" title="刷新" />
+          </div>
+        </div>
+
+        <!-- —— 待我审批：醒目操作条 —— -->
+        <div v-if="detail.can_act && detail.status === 'pending'" class="ap-actbar">
+          <span class="txt">该单据正在等待您的审批</span>
+          <el-button type="success" :disabled="detail.orphaned" @click="openAct('approve')">同 意</el-button>
+          <el-button type="danger" :disabled="detail.orphaned" @click="openAct('reject')">驳 回</el-button>
+        </div>
+        <el-alert v-else-if="detail.status === 'pending' && detail.orphaned" type="warning" :closable="false"
+          title="该功能包已卸载，单据被冻结，暂不可审批" style="margin-top:14px" />
+
+        <!-- —— 单据信息 —— -->
+        <div class="ap-section">
+          <h4>单据信息</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="摘要" :span="2">{{ detail.summary || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="当前节点">
+              <template v-if="detail.current_nodes && detail.current_nodes.length">
+                <el-tag v-for="n in detail.current_nodes" :key="n" size="small" type="warning" style="margin-right:4px">{{ n }}</el-tag>
+              </template>
+              <span v-else>—</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="结束意见">{{ detail.finish_comment || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="功能包"><span class="ap-mono">{{ detail.package }}</span></el-descriptions-item>
+            <el-descriptions-item label="流程"><span class="ap-mono">{{ detail.flow_key }}@v{{ detail.flow_version }}</span></el-descriptions-item>
+          </el-descriptions>
+        </div>
+
+        <!-- —— 提交内容（审批人重点阅读区） —— -->
+        <div class="ap-section">
+          <h4>单据详情</h4>
+          <div class="ap-kv" v-if="payloadRows.length">
+            <div class="row" v-for="r in payloadRows" :key="r.key">
+              <div class="k ap-mono">{{ r.key }}</div>
+              <div class="v">{{ r.value }}</div>
+            </div>
+          </div>
+          <div v-else class="ap-empty">该单据未附带业务数据</div>
+        </div>
+
+        <!-- —— 审批进度 —— -->
+        <div class="ap-section">
+          <h4>审批进度</h4>
+          <template v-for="row in detail.nodes" :key="row.id">
+            <div v-if="row.node_type !== 'approval'" class="ap-gateway">{{ gatewayText(row) }}</div>
+            <div v-else class="ap-node" :class="'is-' + row.status">
+              <div class="ap-node-head">
+                <span class="ap-node-name">{{ row.node_id }}</span>
+                <el-tag size="small" :type="nodeType(row.status)">{{ nodeText(row.status) }}</el-tag>
+                <el-tag size="small" type="info" effect="plain">{{ row.mode === 'all' ? '会签' : '或签' }}</el-tag>
+              </div>
+              <div class="ap-node-meta">
+                <span>审批人：<b style="color:#334155">{{ (row.approvers || []).join('、') || '—' }}</b></span>
+                <span v-if="row.activated_at">到达 {{ row.activated_at }}</span>
+                <span v-if="row.finished_at">处理 {{ row.finished_at }}</span>
+              </div>
+            </div>
+          </template>
+          <div v-if="!detail.nodes || !detail.nodes.length" class="ap-empty">暂无节点实例</div>
+        </div>
+
+        <!-- —— 审批记录 —— -->
+        <div class="ap-section">
+          <h4>审批记录</h4>
+          <el-timeline class="ap-timeline" v-if="detail.actions && detail.actions.length">
+            <el-timeline-item v-for="a in detail.actions" :key="a.id"
+              :timestamp="a.acted_at" :type="actionType(a.action)" placement="top">
+              <b>{{ actionText(a.action) }}</b>
+              <span style="margin-left:8px">{{ a.actor_name || a.actor_id }}</span>
+              <div v-if="a.comment" style="margin-top:4px;color:#475569;font-size:13px">{{ a.comment }}</div>
+            </el-timeline-item>
+          </el-timeline>
+          <div v-else class="ap-empty">暂无动作记录</div>
+        </div>
+      </template>
+
+      <el-empty v-else-if="!loading" description="单据不存在或已被清理" :image-size="90" />
+
+      <!-- —— 审批意见弹窗 —— -->
+      <el-dialog v-model="actVisible" :title="actTitle" width="480px" append-to-body>
+        <el-form label-width="80px">
+          <el-form-item :label="actMode === 'cancel' ? '撤回说明' : (actMode === 'approve' ? '意见' : '驳回意见')">
+            <el-input v-model="actComment" type="textarea" :rows="4" maxlength="2000" show-word-limit
+              :placeholder="actMode === 'reject' ? '必填：请说明驳回原因' : '选填'" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="actVisible = false">取消</el-button>
+          <el-button :type="actMode === 'approve' ? 'success' : (actMode === 'reject' ? 'danger' : 'warning')"
+            :loading="acting" @click="submitAct">确认</el-button>
+        </template>
+      </el-dialog>
+    </div>
+  </script>
+
+  <script src="/static/vendor/vue/vue.global.prod.js"></script>
+  <script src="/static/vendor/element-plus/index.full.min.js"></script>
+  <script src="/static/vendor/icons/index.iife.min.js"></script>
+  <script src="/static/vendor/workdesktop-ai/index.umd.js"></script>
+  <script src="/static/linhub/auth-guard.js?v=2"></script>
+  <script>
+    const WD = window.WorkDesktop;
+    const ElementPlus = window.ElementPlus;
+    const { WorkDesktop } = WD;
+    const { ref, computed } = Vue;
+    const { Refresh } = window.ElementPlusIconsVue || {};
+
+    const STATUS_TEXT = { pending: '在办', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' };
+    const STATUS_TYPE = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'info' };
+    const NODE_TEXT = { waiting: '等待', active: '待审批', approved: '已通过', rejected: '已驳回', skipped: '已终止', error: '异常' };
+    const NODE_TYPE = { waiting: 'info', active: 'warning', approved: 'success', rejected: 'danger', skipped: 'info', error: 'danger' };
+    const ACTION_TEXT = { submit: '提交', approve: '同意', reject: '驳回', cancel: '撤回' };
+    const ACTION_TYPE = { submit: 'primary', approve: 'success', reject: 'danger', cancel: 'warning' };
+    const GATEWAY_TEXT = { start: '流程开始', end: '流程结束', exclusive: '条件分支判断', gateway: '条件分支判断', parallel: '并行分支', fork: '并行分支', end_all: '流程结束' };
+
+    const app = Vue.createApp({
+      template: '#ap-detail-tpl',
+      setup() {
+        const loading = ref(false);
+        const acting = ref(false);
+        const detail = ref({});
+        const actVisible = ref(false);
+        const actMode = ref('approve');
+        const actComment = ref('');
+        // 工作台抽屉按 ?id= 加载；兼容 ?no=（与 detail 页共用数据接口）。
+        const params = new URLSearchParams(location.search);
+        const query = params.get('id') ? ('id=' + encodeURIComponent(params.get('id'))) : ('no=' + encodeURIComponent(params.get('no') || ''));
+
+        // payload 扁平化：标量直接展示，对象/数组转紧凑 JSON，审批人无需懂 JSON 结构也能读。
+        const payloadRows = computed(() => {
+          const p = detail.value.payload || {};
+          const rows = [];
+          for (const [key, v] of Object.entries(p)) {
+            let value;
+            if (v === null || v === undefined) value = '—';
+            else if (typeof v === 'object') value = JSON.stringify(v);
+            else value = String(v);
+            rows.push({ key, value });
+          }
+          return rows;
+        });
+        const actTitle = computed(() => ({ approve: '同意审批', reject: '驳回审批', cancel: '撤回单据' }[actMode.value] || '审批操作'));
+
+        function statusText(s) { return STATUS_TEXT[s] || s || '—'; }
+        function statusType(s) { return STATUS_TYPE[s] || 'info'; }
+        function nodeText(s) { return NODE_TEXT[s] || s || '—'; }
+        function nodeType(s) { return NODE_TYPE[s] || 'info'; }
+        function actionText(s) { return ACTION_TEXT[s] || s; }
+        function actionType(s) { return ACTION_TYPE[s] || 'primary'; }
+        function gatewayText(row) {
+          return GATEWAY_TEXT[(row.node_type || '').toLowerCase()] || ('流程节点：' + (row.node_type || row.node_id || ''));
+        }
+
+        async function load() {
+          if (!query) { detail.value = {}; return; }
+          loading.value = true;
+          try {
+            const res = await WD.request.get('/admin/approval_admin/detailData?' + query);
+            if (!res.success) {
+              ElementPlus.ElMessage.error(res.message || '加载失败');
+              detail.value = {};
+              return;
+            }
+            detail.value = res.data || {};
+          } finally {
+            loading.value = false;
+          }
+        }
+
+        function openAct(mode) {
+          actMode.value = mode;
+          actComment.value = '';
+          actVisible.value = true;
+        }
+
+        async function submitAct() {
+          if (actMode.value === 'reject' && actComment.value.trim() === '') {
+            ElementPlus.ElMessage.warning('驳回必须填写审批意见');
+            return;
+          }
+          acting.value = true;
+          try {
+            const url = '/admin/approval_admin/' + actMode.value;
+            const res = await WD.request.post(url, { no: detail.value.approval_no, comment: actComment.value });
+            ElementPlus.ElMessage[res.success ? 'success' : 'error'](res.message || (res.success ? '已提交' : '提交失败'));
+            if (res.success) {
+              actVisible.value = false;
+              load();
+              // wd 组件协议：通知父页面容器（wd-drawer-button）提交成功——
+              // 容器将自动关闭抽屉，并按 head-refresh-datagrid 刷新同 filter 的表格。
+              try {
+                if (window.parent !== window) {
+                  window.parent.postMessage({ type: 'wd-container:submit-success' }, '*');
+                }
+              } catch (e) { /* 嵌套环境异常时忽略 */ }
+            }
+          } finally {
+            acting.value = false;
+          }
+        }
+
+        load();
+
+        return {
+          loading, acting, detail, actVisible, actMode, actComment, actTitle,  payloadRows,
+          load, openAct, submitAct,
+          statusText, statusType, nodeText, nodeType, actionText, actionType, gatewayText,
+          Refresh
+        };
+      }
+    });
+
+    for (const [name, comp] of Object.entries(window.ElementPlusIconsVue)) {
+      app.component(name, comp);
+    }
+    app.use(ElementPlus);
+    app.use(WorkDesktop);
+    app.mount('#app');
+  </script>
+</body>
+
+</html>

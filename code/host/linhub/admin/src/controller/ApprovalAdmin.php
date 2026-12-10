@@ -10,6 +10,7 @@ use linhub\host\lifecycle\PackageStateStore;
 use linhub\host\rbac\DbRbacStorage;
 use linhub\host\rbac\RbacStorage;
 use linhub\host\services\approval\ApprovalService;
+use linhub\host\services\support\PlatformStore;
 use linhub\host\services\approval\ApprovalSettings;
 use think\facade\Env;
 
@@ -79,6 +80,16 @@ class ApprovalAdmin extends AdminController
             return $gate;
         }
         return $this->app->view->fetch('approval_admin/detail');
+    }
+
+    /** 审批人视角详情页（工作台 wd-drawer-button 抽屉内嵌；按 id 加载，与 detail.html 独立并存）。 */
+    public function workbenchDetail()
+    {
+        $gate = $this->loginGate();
+        if (!$gate instanceof Identity) {
+            return $gate;
+        }
+        return $this->app->view->fetch('approval_admin/workbench_detail');
     }
 
     /** 流程清单页：自定义与系统定义双 tab，仅超管（自定义可编辑，系统定义只读）。 */
@@ -317,7 +328,7 @@ class ApprovalAdmin extends AdminController
         return $this->jsonOk($stats);
     }
 
-    /** JSON：我的待办（当前登录用户）；数据接口开关停用时拒绝。 */
+    /** JSON：我的待办（当前登录用户）；支持 keyword（标题/单号模糊）与 wd-data-grid 内建分页契约（param 嵌套优先）；数据接口开关停用时拒绝。 */
     public function pendingRows()
     {
         $gate = $this->loginGateForJson();
@@ -327,10 +338,12 @@ class ApprovalAdmin extends AdminController
         if (!$this->settingsSvc()->workbenchApiEnabled()) {
             return $this->jsonFail('我的待办 / 我的已办数据接口已停用', 403);
         }
-        $page = max(1, (int) $this->request->get('page', 1));
-        $size = max(1, min(200, (int) $this->request->get('size', 20)));
+        $param = is_array($this->request->get('param')) ? $this->request->get('param') : [];
+        $keyword = trim((string) ($param['keyword'] ?? $this->request->get('keyword', '')));
+        $page = max(1, (int) ($param['currentPage'] ?? $this->request->get('currentPage', $this->request->get('page', 1))));
+        $size = max(1, min(200, (int) ($param['pageSize'] ?? $this->request->get('pageSize', $this->request->get('size', 20)))));
         try {
-            $result = $this->service()->myPending($gate, $page, $size);
+            $result = $this->service()->myPending($gate, $page, $size, $keyword);
         } catch (\Throwable $e) {
             return $this->jsonFail('检索失败：' . $e->getMessage());
         }
@@ -342,7 +355,7 @@ class ApprovalAdmin extends AdminController
         ]);
     }
 
-    /** JSON：我的已办（当前登录用户）；action=approve/reject 按最近动作过滤；数据接口开关停用时拒绝。 */
+    /** JSON：我的已办（当前登录用户）；action=approve/reject 按最近动作过滤，keyword（标题/单号模糊）与 wd-data-grid 内建分页契约（param 嵌套优先）；数据接口开关停用时拒绝。 */
     public function handledRows()
     {
         $gate = $this->loginGateForJson();
@@ -352,11 +365,13 @@ class ApprovalAdmin extends AdminController
         if (!$this->settingsSvc()->workbenchApiEnabled()) {
             return $this->jsonFail('我的待办 / 我的已办数据接口已停用', 403);
         }
-        $page = max(1, (int) $this->request->get('page', 1));
-        $size = max(1, min(200, (int) $this->request->get('size', 20)));
-        $action = (string) $this->request->get('action', '');
+        $param = is_array($this->request->get('param')) ? $this->request->get('param') : [];
+        $keyword = trim((string) ($param['keyword'] ?? $this->request->get('keyword', '')));
+        $action = (string) ($param['action'] ?? $this->request->get('action', ''));
+        $page = max(1, (int) ($param['currentPage'] ?? $this->request->get('currentPage', $this->request->get('page', 1))));
+        $size = max(1, min(200, (int) ($param['pageSize'] ?? $this->request->get('pageSize', $this->request->get('size', 20)))));
         try {
-            $result = $this->service()->myHandled($gate, $page, $size, $action);
+            $result = $this->service()->myHandled($gate, $page, $size, $action, $keyword);
         } catch (\Throwable $e) {
             return $this->jsonFail('检索失败：' . $e->getMessage());
         }
@@ -386,7 +401,7 @@ class ApprovalAdmin extends AdminController
         return $this->jsonOk($summary);
     }
 
-    /** JSON：单据详情（payload / 节点链 / 动作时间线 / 当前用户可否审批）。 */
+    /** JSON：单据详情（payload / 节点链 / 动作时间线 / 当前用户可否审批）；支持 no（单号）或 id（实例 id）定位。 */
     public function detailData()
     {
         $gate = $this->loginGateForJson();
@@ -394,6 +409,18 @@ class ApprovalAdmin extends AdminController
             return $gate;
         }
         $no = trim((string) $this->request->get('no', ''));
+        $id = (int) $this->request->get('id', 0);
+        if ($no === '' && $id > 0) {
+            // 按 id 定位：先换算单号再走统一读取（快照/节点链/时间线逻辑共用）。
+            try {
+                $found = (new PlatformStore())->db()->query(
+                    'SELECT approval_no FROM ' . PlatformStore::APPR_INSTANCE_TABLE . ' WHERE id=' . $id . ' LIMIT 1'
+                );
+                $no = (string) ($found[0]['approval_no'] ?? '');
+            } catch (\Throwable $e) {
+                return $this->jsonFail('读取失败：' . $e->getMessage());
+            }
+        }
         if ($no === '') {
             return $this->jsonFail('缺少单据编号');
         }
